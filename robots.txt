@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://netedia.be/sitemap.xml
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /api/

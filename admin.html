@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>Admin — Netedia</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:0;background:#f4f5f7;color:#111}
+main{max-width:860px;margin:0 auto;padding:24px 16px}
+h1{font-size:20px;margin:0 0 16px}h2{font-size:16px;margin:0 0 10px}
+.box{background:#fff;border:1px solid #ddd;padding:16px;margin-bottom:16px}
+label{display:block;font-size:13px;margin:10px 0 4px;color:#444}
+input,select,textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;font:inherit;background:#fff}
+textarea{min-height:140px}
+button{padding:8px 14px;border:1px solid #111;background:#111;color:#fff;font:inherit;cursor:pointer}
+button.alt{background:#fff;color:#111}button.on{background:#0057cb;border-color:#0057cb;color:#fff}
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eee}
+.row:first-child{border-top:0}.row small{color:#666;display:block}
+#msg{min-height:20px;margin:8px 0;font-size:14px}.err{color:#b00020}.ok{color:#0a7a2f}
+.hide{display:none}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:100px;margin:8px 0}
+.bars i{flex:1;background:#0057cb;min-height:2px;display:block}
+table{width:100%;border-collapse:collapse}td{padding:4px 0;border-top:1px solid #eee}td:last-child{text-align:right}
+code{background:#eee;padding:2px 6px;word-break:break-all}img.pv{max-width:180px;display:block;margin-top:8px}
+</style></head><body><main>
+<h1>Admin Netedia</h1>
+<div id="login" class="box">
+  <label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="current-password">
+  <div id="codebox" class="hide"><label for="code">Code de l’application d’authentification (6 chiffres)</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></div>
+  <p><button id="go">Se connecter</button></p>
+</div>
+<div id="app" class="hide">
+  <div class="tabs">
+    <button data-t="realisations" class="on">Réalisations</button><button data-t="actualites" class="alt">Actualités</button>
+    <button data-t="stats" class="alt">Statistiques</button><button data-t="sec" class="alt">Sécurité</button>
+    <button id="out" class="alt" style="margin-left:auto">Déconnexion</button>
+  </div>
+  <section id="p-content">
+    <div class="box"><div id="list"></div><p><button id="new">+ Ajouter</button></p></div>
+    <div class="box hide" id="formbox">
+      <div class="tabs" id="ltabs"><button data-l="fr" class="on">Français</button><button data-l="nl" class="alt">Nederlands</button><button data-l="en" class="alt">English</button></div>
+      <p id="lhint" class="hide" style="font-size:13px;color:#666;margin:0">Laisser vide : la version française s’affichera à la place.</p>
+      <label>Titre <span id="req">*</span></label><input id="f-title" maxlength="140">
+      <label>Client ou contexte</label><input id="f-client" maxlength="140">
+      <label>Résumé (max 300 car.)</label><input id="f-summary" maxlength="300">
+      <label>Contenu (paragraphes séparés par une ligne vide)</label><textarea id="f-body"></textarea>
+      <hr style="margin:16px 0;border:0;border-top:1px solid #eee">
+      <div class="two">
+        <div><label id="l-cat">Catégorie</label>
+          <select id="f-cat"><option value="web">Web</option><option value="social">Social Media</option><option value="video">Vidéo</option><option value="graphisme">Graphisme</option><option value="discord">Discord</option></select>
+          <input id="f-cat-txt" class="hide" maxlength="40" placeholder="ex. Réseaux sociaux"></div>
+        <div><label>Date</label><input id="f-date" type="date"></div>
+      </div>
+      <label>Image</label>
+      <input id="f-file" type="file" accept="image/jpeg,image/png,image/webp">
+      <input id="f-image" placeholder="ou une URL https://… (optionnel)" style="margin-top:6px">
+      <img id="pv" class="pv hide" alt="">
+      <p><button id="save">Enregistrer</button> <button id="cancel" class="alt">Annuler</button></p>
+    </div>
+  </section>
+  <section id="p-stats" class="hide"><div class="box" id="stats">Chargement…</div></section>
+  <section id="p-sec" class="hide"><div class="box">
+    <h2>Double authentification (2FA)</h2>
+    <p id="sec-state"></p>
+    <p>1. Cliquez sur « Générer un secret », puis ajoutez-le <b>manuellement</b> dans votre application (Google Authenticator, Microsoft Authenticator, Aegis…), type « basé sur l’heure ».<br>
+    2. Dans Cloudflare > Workers &amp; Pages > votre projet > Settings > Variables and Secrets, créez le secret <code>TOTP_SECRET</code> avec ce secret (sans espaces), puis redéployez le site.<br>
+    3. À la prochaine connexion, le code à 6 chiffres sera demandé.</p>
+    <p><button id="gen">Générer un secret</button></p><p id="secret"></p>
+    <p style="font-size:13px;color:#666">Après 8 tentatives ratées, la connexion est bloquée 15 minutes. La session expire au bout de 8 h.</p>
+  </div></section>
+  <div id="msg"></div>
+</div>
+<script>
+let tok='',type='realisations',items=[],lang='fr',cur=null;
+const $=id=>document.getElementById(id),say=(t,c)=>{$('msg').textContent=t||'';$('msg').className=c||''};
+const mk=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+async function api(body){
+  const r=await fetch('/api/content',{method:'POST',headers:{'Content-Type':'application/json','x-admin-token':tok},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({error:'réponse invalide'}));
+  if(r.status===401&&body.action!=='login'){logout();throw new Error(d.error)}
+  if(!r.ok)throw new Error(d.error||'erreur');return d;
+}
+function logout(){try{sessionStorage.removeItem('nt')}catch(e){}tok='';$('app').classList.add('hide');$('login').classList.remove('hide')}
+function show(t){
+  ['content','stats','sec'].forEach(k=>$('p-'+k).classList.toggle('hide',!(k==='content'?(t==='realisations'||t==='actualites'):k===t)));
+  document.querySelectorAll('.tabs [data-t]').forEach(b=>b.className=b.dataset.t===t?'on':'alt');
+  say('');
+  if(t==='realisations'||t==='actualites'){type=t;$('formbox').classList.add('hide');load()}
+  if(t==='stats')loadStats();if(t==='sec')secState();
+}
+async function load(){
+  const r=await fetch('/api/content?type='+type);items=await r.json();const l=$('list');l.textContent='';
+  if(!items.length){l.textContent='Aucun élément pour le moment.';return}
+  items.forEach(it=>{
+    const row=mk('div',null,'row'),s=mk('span',it.title),sm=mk('small',it.date+(it.client?' · '+it.client:'')+' · FR'+(it.i18n&&it.i18n.nl?' NL':'')+(it.i18n&&it.i18n.en?' EN':''));s.appendChild(sm);
+    const b=mk('span'),v=mk('a','Voir');v.href='/'+type+'/'+it.id;v.target='_blank';v.style.marginRight='10px';
+    const e=mk('button','Modifier','alt');e.onclick=()=>edit(it);const d=mk('button','Supprimer','alt');d.onclick=()=>del(it);
+    b.append(v,e,' ',d);row.append(s,b);l.appendChild(row);
+  });
+}
+function grab(){cur[lang]={title:$('f-title').value,client:$('f-client').value,summary:$('f-summary').value,body:$('f-body').value}}
+function fill(){const x=cur[lang]||{};$('f-title').value=x.title||'';$('f-client').value=x.client||'';$('f-summary').value=x.summary||'';$('f-body').value=x.body||'';
+  $('req').classList.toggle('hide',lang!=='fr');$('lhint').classList.toggle('hide',lang==='fr')}
+function edit(it){
+  $('formbox').classList.remove('hide');const r=type==='realisations';
+  $('f-cat').classList.toggle('hide',!r);$('f-cat-txt').classList.toggle('hide',r);
+  cur={id:it?it.id:'',fr:it?{title:it.title,client:it.client,summary:it.summary,body:it.body}:{},nl:(it&&it.i18n&&it.i18n.nl)||{},en:(it&&it.i18n&&it.i18n.en)||{}};
+  lang='fr';document.querySelectorAll('#ltabs button').forEach(b=>b.className=b.dataset.l==='fr'?'on':'alt');fill();
+  $('f-cat').value=it?it.category:'web';$('f-cat-txt').value=it?it.category:'';
+  $('f-image').value=it?it.image:'';$('f-date').value=it?it.date:new Date().toISOString().slice(0,10);pv();$('f-file').value='';
+}
+function pv(){const u=$('f-image').value;$('pv').classList.toggle('hide',!u);if(u)$('pv').src=u}
+document.querySelectorAll('#ltabs button').forEach(b=>b.onclick=()=>{grab();lang=b.dataset.l;document.querySelectorAll('#ltabs button').forEach(x=>x.className=x===b?'on':'alt');fill()});
+$('f-image').oninput=pv;
+$('f-file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;say('Envoi de l’image…');
+  try{
+    const bmp=await createImageBitmap(f);let q=.85,mx=1600,blob;
+    for(let i=0;i<6;i++){const k=Math.min(1,mx/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');
+      c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+      blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));if(blob.size<=1100000)break;q-=.1;mx-=250}
+    const r=await fetch('/api/upload',{method:'POST',headers:{'x-admin-token':tok,'Content-Type':'image/jpeg'},body:blob});
+    const d=await r.json();if(!r.ok)throw new Error(d.error||'erreur');$('f-image').value=d.url;pv();say('Image envoyée.','ok');
+  }catch(err){say(err.message,'err')}
+};
+async function del(it){if(!confirm('Supprimer « '+it.title+' » ?'))return;try{await api({type,action:'delete',id:it.id});say('Supprimé.','ok');load()}catch(e){say(e.message,'err')}}
+$('new').onclick=()=>edit(null);$('cancel').onclick=()=>$('formbox').classList.add('hide');
+$('save').onclick=async()=>{
+  grab();const fr=cur.fr||{};
+  const item={id:cur.id,title:fr.title||'',client:fr.client||'',summary:fr.summary||'',body:fr.body||'',image:$('f-image').value,date:$('f-date').value,
+    category:type==='realisations'?$('f-cat').value:$('f-cat-txt').value,i18n:{nl:cur.nl||{},en:cur.en||{}}};
+  try{await api({type,action:'save',item});say('Enregistré.','ok');$('formbox').classList.add('hide');load()}catch(e){say(e.message,'err')}
+};
+async function loadStats(){
+  const b=$('stats');b.textContent='Chargement…';
+  try{const d=await api({action:'stats'});b.textContent='';
+    const tot=d.days.reduce((a,x)=>a+x.v,0),max=Math.max(1,...d.days.map(x=>x.v));
+    b.appendChild(mk('h2','Visites des 30 derniers jours : '+tot));
+    const bars=mk('div',null,'bars');d.days.forEach(x=>{const i=document.createElement('i');i.style.height=(x.v/max*100)+'%';i.title=x.d+' : '+x.v;bars.appendChild(i)});b.appendChild(bars);
+    const tbl=(t,rows)=>{b.appendChild(mk('h2',t));const T=document.createElement('table');rows.forEach(r=>{const tr=document.createElement('tr');tr.append(mk('td',r[0]),mk('td',r[1]));T.appendChild(tr)});if(!rows.length)T.appendChild(mk('tr','—'));b.appendChild(T)};
+    tbl('Pages les plus vues',d.pages);tbl('Sources (sites référents)',d.refs);tbl('Langues',d.langs);
+    b.appendChild(mk('p','Comptage anonyme : aucun cookie, aucune adresse IP ni identifiant enregistrés.')).style.cssText='font-size:13px;color:#666;margin-top:12px';
+  }catch(e){b.textContent=e.message}
+}
+async function secState(){try{const r=await fetch('/api/content?config=1');const c=await r.json();$('sec-state').textContent=c.totp?'✅ 2FA active : un code est demandé à la connexion.':'⚠️ 2FA non activée : seul le mot de passe protège l’admin.'}catch(e){}}
+$('gen').onclick=()=>{const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',b=crypto.getRandomValues(new Uint8Array(20));let s='';b.forEach(x=>s+=A[x%32]);$('secret').textContent='';$('secret').append('Secret : ',mk('code',s.match(/.{4}/g).join(' ')),' (à saisir sans les espaces dans Netlify)')};
+$('go').onclick=async()=>{
+  try{const d=await api({action:'login',password:$('pw').value,code:$('code').value});tok=d.token;try{sessionStorage.setItem('nt',tok)}catch(e){}
+    $('login').classList.add('hide');$('app').classList.remove('hide');$('pw').value='';$('code').value='';show('realisations')}
+  catch(e){say(e.message,'err');$('login').appendChild($('msg'))}
+};
+['pw','code'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()}));
+document.querySelectorAll('.tabs [data-t]').forEach(b=>b.onclick=()=>show(b.dataset.t));
+$('out').onclick=logout;
+fetch('/api/content?config=1').then(r=>r.json()).then(c=>{if(c.totp)$('codebox').classList.remove('hide')}).catch(()=>{});
+try{const t=sessionStorage.getItem('nt');if(t){tok=t;$('login').classList.add('hide');$('app').classList.remove('hide');show('realisations')}}catch(e){}
+</script></main></body></html>
